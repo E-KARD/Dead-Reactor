@@ -12,7 +12,7 @@ const cv=document.querySelector('canvas'),g=cv.getContext('2d'),hud=document.get
 // ===== TUNE ME: change these and see what happens =====
 // GRAVITY: pull down the table. BALLS: lives. BUMPER_KICK: bumper strength.
 // FLIP_SPEED: flipper snap. SAVE_SECONDS: free ball after a quick drain.
-const GRAVITY=800, BALLS=3, BUMPER_KICK=520, FLIP_SPEED=18, SAVE_SECONDS=10;
+const GRAVITY=720, BALLS=3, BUMPER_KICK=520, FLIP_SPEED=18, SAVE_SECONDS=10;
 
 // ===== The table: every wall is a line from (x1,y1) to (x2,y2) =====
 // x goes right, y goes DOWN (0,0 is the top left corner)
@@ -22,12 +22,12 @@ const wall=(x1,y1,x2,y2,e=.45,kick=0)=>walls.push({x1,y1,x2,y2,e,kick});
 for(let i=0;i<28;i++){const a=Math.PI+i*Math.PI/28,b=a+Math.PI/28;
   wall(230+218*Math.cos(a),100+218*Math.sin(a),230+218*Math.cos(b),100+218*Math.sin(b),.3)}
 wall(12,100,12,880); wall(448,100,448,840); wall(418,130,418,840); wall(418,830,448,830,.1);
-wall(12,680,148,776,.2); wall(418,680,282,776,.2);              // guides to flippers
+wall(12,693,152,769,.2); wall(418,693,278,769,.2);              // guides to flippers
 for(const m of [x=>x,x=>430-x]){                                // slingshots, mirrored
-  wall(m(65),620,m(65),685); wall(m(65),685,m(112),722); wall(m(65),620,m(112),722,.4,380)}
+  wall(m(65),614,m(65),679); wall(m(65),679,m(112),716); wall(m(65),614,m(112),716,.4,380)}
 for(const x of [115,165,215,265,315]) wall(x,-25,x,10);             // lane dividers
 // Each {..} is an object, much like a Python dict
-const bumpers=[[150,200],[280,200],[215,275]].map(([x,y])=>({x,y,r:25,lit:0}));
+const bumpers=[[215,250],[182,305],[248,305]].map(([x,y])=>({x,y,r:19,lit:0}));
 let rods=[330,368,406].map(y=>({x:18,y,r:11,down:false}));
 const lanes=[...'CORE'].map((c,i)=>({x:140+i*50,c,on:false}));
 // side: 0 = left button, 1 = right button.  len = flipper length
@@ -35,6 +35,8 @@ const makeFlipper=(x,y,side,len)=>({x,y,side,len,dir:side?-1:1,a:.5,w:0,up:false
 const flippers=[makeFlipper(148,778,0,56),makeFlipper(282,778,1,56),
                 makeFlipper(14,500,0,42), makeFlipper(416,500,1,42)];   // small upper pair
 const thick=f=>f.len>50?[9,5]:[7,4];   // [radius at pivot, radius at tip]
+// Wedges: each is two walls making a triangle that closes off a small flipper's underside
+for(const [edge,tip,low] of [[12,50,560],[418,380,560]]){wall(edge,499,tip,520,.3); wall(tip,520,edge,low,.3)}
 const setFlippers=(side,up)=>flippers.forEach(f=>{if(f.side===side)f.up=up});
 
 bumpers.push({x:370,y:150,r:16,lit:0});
@@ -42,27 +44,30 @@ bumpers.push({x:370,y:150,r:16,lit:0});
 // ===== MISSIONS: add a line to add a mission. They play in order, then loop =====
 // event = what counts ('spin','rod','creature','ramp' or 'lock'), need = how many
 const MISSIONS=[
-  {name:'Spell LOCKDOWN: seal decks',  event:'lockdown', need:8},
   {name:'Spell PURGE: flush vents',   event:'purge',    need:5},
   {name:'Restore coolant: spin it',   event:'spin',     need:15},
   {name:'Reseat the fuel rods',       event:'rod',      need:3},
   {name:'Purge the brood',            event:'creature', need:4},
   {name:'Vent heat: shoot the ramp',  event:'ramp',     need:2},
-  {name:'Restart core: lock 2 balls', event:'lock',     need:2}];
+  {name:'Restart core: lock 2 balls', event:'lock',     need:2},
+  {name:'Spell LOCKDOWN: seal decks',  event:'lockdown', need:8}];
 
 // New parts. The ramp is a list of [x,y] points the ball rides along
-const RAMP=[[80,345],[65,170],[150,40],[300,45],[385,200],[388,660]];
-const LOCK={x:360,y:258};
-const spinner={x:337,y:366,a:0,v:0,turns:0};
+const RAMP=[[80,345],[65,170],[150,40],[300,45],[340,195],[345,470],[388,560],[388,660]];
+const LOCK={x:398,y:258};
+const spinner={x:380,y:372,a:0,v:0,turns:0};
 // The alley: two angled walls. Its mouth points down toward the left flipper
-wall(317,366,342,250,.3); wall(357,366,395,190,.3);
+// Hockey-stick lane: angled mouth toward the drain, then straight up the right side.
+// The shooter lane wall (x=418) is the right guide, and this rail is the left one
+const LANE_RAIL=[[345,385,378,330],[378,330,378,200],[418,355,385,410]];
+LANE_RAIL.forEach(r=>wall(...r,.3));
 // Backing walls behind LOCKDOWN, so letters only light from the drain side
 wall(90,132,195,95,.4); wall(235,95,340,132,.4);
 const creatures=[{x:90,y:365,v:45},{x:250,y:455,v:-60}];
 
 bumpers.push({x:140,y:55,r:16,lit:0},{x:290,y:55,r:16,lit:0});
 // Second ramp: shoots up the middle-right and returns to the LEFT flipper
-const RAMP2=[[320,235],[345,110],[265,-55],[120,-55],[35,100],[40,450],[45,688]];
+const RAMP2=[[320,235],[345,110],[265,-55],[120,-55],[35,100],[52,300],[28,470]];
 // Word targets: short walls that light up. Each letter has two ends (x1,y1)-(x2,y2)
 const makeWord=(word,spot)=>({event:word.toLowerCase(),list:[...word].map((c,i)=>({c,...spot(i),on:false}))});
 // LOCKDOWN: four letters on each side, like a roof over the middle bumpers
@@ -169,7 +174,7 @@ function stepBall(dt){
   for(const w of WORDS)for(const t of w.list)
     if(hit(...closest(t.x1,t.y1,t.x2,t.y2),3,.7,120)&&!t.on&&(w.event!=='lockdown'||ball.y>(t.y1+t.y2)/2)){t.on=true;add(300);beep(600);emit(w.event)}
   // spinner: faster ball = longer spin
-  if(Math.abs(ball.x-spinner.x)<20&&(oldY-spinner.y)*(ball.y-spinner.y)<0)spinner.v=sp/25;
+  if(Math.abs(ball.x-spinner.x)<24&&(oldY-spinner.y)*(ball.y-spinner.y)<0)spinner.v=sp/25;
   // ball lock
   if(MISSIONS[mission].event==='lock'&&ball.cool<=0&&Math.hypot(ball.x-LOCK.x,ball.y-LOCK.y)<15){
     const i=balls.indexOf(ball),locking=MISSIONS[mission].event==='lock';
@@ -226,6 +231,7 @@ function rails(path,color){
   for(const pts of sides)dot(...pts[0],4,color);   // coloured posts mark the entrance
 }
 function drawExtras(t){
+  for(const r of LANE_RAIL){line(...r,'#222c33',7);line(...r,'#aab7bf',5);line(...r,'#fff',1.2)}
   rails(RAMP2,'#ff9a5a');
   text('RAMP',318,262,'#ff9a5a',14);
   for(const w of WORDS)for(const l of w.list){
@@ -236,7 +242,7 @@ function drawExtras(t){
   dot(LOCK.x,LOCK.y,15,MISSIONS[mission].event==='lock'?'#c6e24a':'#3b464d');dot(LOCK.x,LOCK.y,10,'#000');
   text('LOCK',LOCK.x,LOCK.y+30,'#59636b',14);
   // bracket posts and arch, then the axle and the swinging plate
-  g.save();g.translate(spinner.x,spinner.y);g.rotate(.21);   // tilt to match the alley
+  g.save();g.translate(spinner.x,spinner.y);g.rotate(.54);   // tilt to match the alley
   const x=0,y=0,face=Math.cos(spinner.a),h=2+18*Math.abs(face);
   for(const px of [x-19,x+19]){line(px,y,px,y-16,'#aab7bf',3);dot(px,y,4,'#aab7bf')}
   line(x-19,y-16,x+19,y-16,'#aab7bf',3);
@@ -333,5 +339,7 @@ function frame(t){
   if(charging)charge=Math.min(1,charge+dt);
   melt-=dt;update(dt);
   save-=dt;msgT-=dt;bumpers.forEach(b=>b.lit-=dt);
+  draw(t);requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
   draw(t);requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
