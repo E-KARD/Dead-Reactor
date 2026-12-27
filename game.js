@@ -341,5 +341,3 @@ function frame(t){
   save-=dt;msgT-=dt;bumpers.forEach(b=>b.lit-=dt);
   draw(t);requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
-  draw(t);requestAnimationFrame(frame)}
-requestAnimationFrame(frame);
