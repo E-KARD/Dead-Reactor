@@ -28,7 +28,7 @@ for(const m of [x=>x,x=>430-x]){                                // slingshots, m
 for(const x of [115,165,215,265,315]) wall(x,-25,x,10);             // lane dividers
 // Each {..} is an object, much like a Python dict
 const bumpers=[[215,215],[170,282],[260,282]].map(([x,y])=>({x,y,r:19,lit:0}));
-let rods=[330,368,406].map(y=>({x:18,y,r:11,down:false}));
+let rods=[[18,368],[215,525],[407,180],[23,566]].map(([x,y])=>({x,y,r:11,down:false}));
 const lanes=[...'CORE'].map((c,i)=>({x:140+i*50,c,on:false}));
 // side: 0 = left button, 1 = right button.  len = flipper length
 const makeFlipper=(x,y,side,len)=>({x,y,side,len,dir:side?-1:1,a:.5,w:0,up:false});
@@ -36,9 +36,9 @@ const flippers=[makeFlipper(148,778,0,56),makeFlipper(282,778,1,56),
                 makeFlipper(14,500,0,42), makeFlipper(416,540,1,42)];   // small upper pair
 const thick=f=>f.len>50?[9,5]:[7,4];   // [radius at pivot, radius at tip]
 // Wedges: each is two walls making a triangle that closes off a small flipper's underside
-for(const [edge,tip,low] of [[12,50,560],[418,387,605]]){const top=edge>200?539:499,y=edge>200?570:520;wall(edge,top,tip,y,.3); wall(tip,y,edge,low,.3)}
+for(const [edge,tip,low] of [[12,50,560],[418,379,605]]){const top=edge>200?539:499,y=edge>200?560:520;wall(edge,top,tip,y,.3); wall(tip,y,edge,low,.3)}
 flippers.forEach(f=>f.rest=.5);
-flippers[3].rest=flippers[3].a=.8;   // bigger = tip points further down
+flippers[3].rest=flippers[3].a=.5;   // bigger = tip points further down
 const setFlippers=(side,up)=>flippers.forEach(f=>{if(f.side===side)f.up=up});
 
 bumpers.push({x:370,y:150,r:16,lit:0});
@@ -48,8 +48,8 @@ bumpers.push({x:370,y:150,r:16,lit:0});
 const MISSIONS=[
   {name:'Spell PURGE: flush vents',   event:'purge',    need:5},
   {name:'Restore coolant: spin it',   event:'spin',     need:15},
-  {name:'Reseat the fuel rods',       event:'rod',      need:3},
-  {name:'Purge the brood',            event:'creature', need:4},
+  {name:'Reseat the fuel rods',       event:'rod',      need:4},
+  {name:'Purge the brood',            event:'creature', need:6},
   {name:'Vent heat: shoot the ramp',  event:'ramp',     need:2},
   {name:'Restart core: lock 2 balls', event:'lock',     need:2},
   {name:'Spell LOCKDOWN: seal decks',  event:'lockdown', need:8}];
@@ -82,7 +82,11 @@ wall(418,350,400,392,.3); wall(400,392,418,408,.3);
 wall(90,132,195,95,.4);
 // Cap over the corner by the ramp mouth, sloped so a ball rolls off to the right
 wall(79,86,196,96,.3); wall(235,95,340,132,.4);
-const creatures=[{x:90,y:365,v:45},{x:250,y:455,v:-60}];
+// Each creature crawls between min and max. Add a line to add a creature
+const creatures=[{x:90, y:365,v:45, min:50, max:170},
+                 {x:270,y:440,v:-60,min:220,max:320},
+                 {x:150,y:590,v:50, min:110,max:320},
+                 {x:200,y:158,v:-35,min:165,max:265}];
 
 bumpers.push({x:140,y:50,r:16,lit:0},{x:290,y:50,r:16,lit:0});
 // Second ramp: shoots up the middle-right and returns to the LEFT flipper
@@ -94,7 +98,7 @@ const roof=i=>{const x=92+(i%4)*27,y=140-(i%4)*9.5;
   return i<4?{x1:x,y1:y,x2:x+20,y2:y-7,tx:x+11,ty:y+14}
             :{x1:237+(i%4)*27,y1:104.5+(i%4)*9.5,x2:257+(i%4)*27,y2:111.5+(i%4)*9.5,tx:246+(i%4)*27,ty:126+(i%4)*9.5}};
 // PURGE: straight down the left wall
-const side=i=>({x1:19,y1:190+i*23,x2:19,y2:208+i*23,tx:34,ty:204+i*23});
+const side=i=>({x1:14,y1:185+i*34,x2:14,y2:207+i*34,tx:30,ty:201+i*34});
 const WORDS=[makeWord('LOCKDOWN',roof),makeWord('PURGE',side)];
 const clearWords=()=>WORDS.forEach(w=>w.list.forEach(t=>t.on=false));
 let auto=0,autoT=0;   // multiball balls still waiting in the launch bay
@@ -175,7 +179,7 @@ function closest(x1,y1,x2,y2){const dx=x2-x1,dy=y2-y1;
   const t=Math.max(0,Math.min(1,((ball.x-x1)*dx+(ball.y-y1)*dy)/(dx*dx+dy*dy)));return [x1+dx*t,y1+dy*t]}
 // Runs the game forward by dt seconds: flippers first, then every ball
 function step(dt){
-  for(const f of flippers){const goal=f.up?f.rest-1:f.rest,speed=FLIP_SPEED*(f.len>50?1.12:1),old=f.a;
+  for(const f of flippers){const goal=f.up?f.rest-1:f.rest,speed=FLIP_SPEED*(f.len>50?1.12:f===flippers[3]?1.3:1),   /* upper right gets extra punch */old=f.a;
     f.a+=Math.max(-speed*dt,Math.min(speed*dt,goal-f.a));f.w=(f.a-old)/dt}
   if(over)return;
   for(const b of [...balls]){ball=b;stepBall(dt)}
@@ -195,6 +199,7 @@ function stepBall(dt){
   ball.vy+=GRAVITY*dt;
   const sp=Math.hypot(ball.vx,ball.vy);if(sp>1600){ball.vx*=1600/sp;ball.vy*=1600/sp}
   ball.x+=ball.vx*dt;ball.y+=ball.vy*dt;
+  const vxIn=ball.vx;                              // sideways speed before any bounce
   for(const w of walls)hit(...closest(w.x1,w.y1,w.x2,w.y2),1,w.e,w.kick);
   if(ball.x<395)ball.gate=true;
   if(ball.gate)hit(...closest(418,130,448,100),1,.4);
@@ -202,14 +207,18 @@ function stepBall(dt){
   for(const r of rods)if(!r.down&&hit(r.x,r.y,r.r,.6)){r.down=true;add(500);beep(520,.15);emit('rod');
     if(rods.every(q=>q.down))setTimeout(()=>rods.forEach(q=>q.down=false),1500)}
   if(MISSIONS[mission].event==='creature')
-    for(const c of creatures)if(hit(c.x,c.y,13,.8,200)){add(1000);c.x=40+Math.random()*350;emit('creature')}
+    for(const c of creatures)if(hit(c.x,c.y,13,.8,200)){add(1000);c.x=c.min+Math.random()*(c.max-c.min);emit('creature')}
   // blue ramp: anything moving up inside the funnel, unless it just bounced off PURGE
   ball.noRamp-=dt;
   const inFunnel=ball.x>46&&ball.x<88&&ball.y>90&&ball.y<148-(ball.x-44)*.35&&!(ball.noRamp>0);
   const atOrange=Math.hypot(ball.x-RAMP2[0][0],ball.y-RAMP2[0][1])<20;
   if((inFunnel&&ball.vy<-100)||(atOrange&&ball.vy<-250)){ball.ride=0;ball.path=inFunnel?RAMP:RAMP2;add(750);beep(440,.3);emit('ramp')}
   for(const w of WORDS)for(const t of w.list)
-    if(hit(...closest(t.x1,t.y1,t.x2,t.y2),3,w.event==='purge'?.3:.7,w.event==='purge'?0:120)&&(w.event!=='purge'||(ball.noRamp=.8))&&!t.on&&(w.event!=='lockdown'||ball.y>(t.y1+t.y2)/2)){t.on=true;add(300);beep(600);emit(w.event)}
+  {
+    const touched=w.event==='purge'                  // inlaid pads: no bounce, just contact
+      ? vxIn<-110&&ball.x<30&&ball.y>t.y1-2&&ball.y<t.y2+2
+      : hit(...closest(t.x1,t.y1,t.x2,t.y2),3,.7,120)&&ball.y>(t.y1+t.y2)/2;
+    if(touched&&!t.on){t.on=true;add(300);beep(600);emit(w.event)}}
   // spinner: faster ball = longer spin
   if(Math.abs(ball.x-spinner.x)<24&&(oldY-spinner.y)*(ball.y-spinner.y)<0)spinner.v=sp/25;
   // ball lock
@@ -224,7 +233,7 @@ function stepBall(dt){
     const w=f.w*f.dir;
     const [r1,r2]=thick(f);
     hit(px,py,r1+(r2-r1)*Math.hypot(px-f.x,py-f.y)/f.len,.25,0,-w*(py-f.y),w*(px-f.x))}
-  for(const l of lanes)if(!l.on&&Math.abs(ball.x-l.x)<12&&(oldY+2)*(ball.y+2)<0){l.on=true;add(250);beep(700);
+  for(const l of lanes)if(!l.on&&Math.abs(ball.x-l.x)<18&&(oldY-4)*(ball.y-4)<0){l.on=true;add(250);beep(700);
     if(lanes.every(q=>q.on)){mult=Math.min(5,mult+1);lanes.forEach(q=>q.on=false);say('Multiplier x'+mult)}}
   ball.still=(sp<12&&!inLane(ball)&&!flippers.some(f=>f.up))?ball.still+dt:0;
   if(ball.still>2){ball.vy=-300;ball.vx=ball.x<215?150:-150;ball.still=0}
@@ -244,7 +253,7 @@ function update(dt){
   shake-=dt;
   for(const q of sparks){q.x+=q.vx*dt;q.y+=q.vy*dt;q.vy+=300*dt;q.life-=dt}
   sparks=sparks.filter(q=>q.life>0);
-  for(const c of creatures){c.x+=c.v*dt;if(c.x<40||c.x>390){c.v*=-1;c.x=Math.max(40,Math.min(390,c.x))}}
+  for(const c of creatures){c.x+=c.v*dt;if(c.x<c.min||c.x>c.max){c.v*=-1;c.x=Math.max(c.min,Math.min(c.max,c.x))}}
   spinner.a+=spinner.v*dt;spinner.v*=Math.pow(.4,dt);
   if(spinner.v<1)spinner.v=0;
   while(spinner.a>(spinner.turns+1)*Math.PI){spinner.turns++;add(50);beep(900,.03);emit('spin')}
@@ -273,7 +282,7 @@ function drawExtras(t){
   rails(RAMP2,'#ff9a5a');
   text('RAMP',318,262,'#ff9a5a',14);
   for(const w of WORDS)for(const l of w.list){
-    line(l.x1,l.y1,l.x2,l.y2,l.on?'#eaff8a':'#5a6b75',6);
+    line(l.x1,l.y1,l.x2,l.y2,l.on?'#eaff8a':'#5a6b75',w.event==='purge'?5:6);
     text(l.c,l.tx,l.ty,l.on?'#eaff8a':'#6d7f8a',17)}
   rails(RAMP,'#7fd4e0');
   text('RAMP',66,164,'#7fd4e0',14);
@@ -305,19 +314,38 @@ const text=(t,x,y,c,s=18)=>{g.fillStyle=c;g.font=`700 ${s}px 'Barlow Condensed',
 // The background never changes, so paint it once onto a hidden canvas
 const bg=document.createElement('canvas');bg.width=460;bg.height=990;
 (()=>{const c=bg.getContext('2d');c.translate(0,130);
-  c.fillStyle='#10171d';c.fillRect(0,-130,460,990);
-  c.strokeStyle='#1c2830';                         // hull plates and rivets
-  for(let y=-180;y<860;y+=60)for(let x=(y/60%2)*-40;x<460;x+=80){c.strokeRect(x,y,80,60);
-    c.fillStyle='#33434e';c.fillRect(x+5,y+5,3,3);c.fillRect(x+72,y+52,3,3)}
-  c.save();c.beginPath();c.arc(230,100,210,Math.PI,0);c.clip();   // window into space
-  const sky=c.createLinearGradient(0,-110,0,90);sky.addColorStop(0,'#030510');sky.addColorStop(1,'#10171d');
-  c.fillStyle=sky;c.fillRect(0,-130,460,230);
-  for(let k=0;k<90;k++){c.fillStyle=k%9?'#8fa3b8':'#fff';c.fillRect(Math.random()*460,Math.random()*180-110,1.5,1.5)}
+  const box=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h)};
+  box(0,-130,460,990,'#050807');
+  for(let y=-180;y<860;y+=60)for(let x=(Math.abs(y/60)%2)*-40;x<460;x+=80){     // grimy hull plates
+    box(x+1,y+1,78,58,Math.random()<.5?'#080d0c':'#0a100e');
+    box(x+5,y+5,2,2,'#1d2a26');box(x+72,y+52,2,2,'#1d2a26')}
+  for(const [x,y] of [[70,470],[290,470],[180,640],[70,240],[290,240]]){       // floor grates
+    box(x,y,90,66,'#111916');for(let k=6;k<84;k+=9)box(x+k,y+5,4,56,'#010302')}
+  for(let k=0;k<260;k++)box(Math.random()*460,Math.random()*990-130,1+Math.random()*3,1,'rgba(90,110,95,.18)'); // scratches
+  c.save();c.beginPath();c.arc(230,100,210,Math.PI,0);c.clip();                 // window into space
+  box(0,-130,460,230,'#010203');
+  for(let k=0;k<50;k++)box(Math.random()*460,Math.random()*180-110,1.2,1.2,'#53646c');
   c.restore();
-  c.save();c.beginPath();c.rect(12,838,406,22);c.clip();          // hazard stripes
-  for(let x=-20;x<440;x+=28){c.fillStyle='#8a7420';c.beginPath();c.moveTo(x,860);c.lineTo(x+14,860);c.lineTo(x+36,838);c.lineTo(x+22,838);c.fill()}
+  c.save();c.beginPath();c.rect(12,838,406,22);c.clip();                        // worn hazard stripes
+  for(let x=-20;x<440;x+=28){c.fillStyle='#4a3f12';c.beginPath();c.moveTo(x,860);c.lineTo(x+14,860);c.lineTo(x+36,838);c.lineTo(x+22,838);c.fill()}
   c.restore();
 })();
+// x, y, size, colour (r,g,b), pulse speed. Add a line to add a light
+const LAMPS=[[20,60,110,'255,40,30',420],[440,420,120,'255,40,30',420],[20,660,100,'255,40,30',420],
+             [230,-100,90,'150,255,200',900],[400,760,70,'255,160,40',700]];
+function drawAtmosphere(t){
+  const soft=(x,y,r,rgb,a)=>{const f=g.createRadialGradient(x,y,0,x,y,r);
+    f.addColorStop(0,`rgba(${rgb},${a})`);f.addColorStop(1,`rgba(${rgb},0)`);dot(x,y,r,f)};
+  for(const [x,y,r,rgb,speed] of LAMPS){
+    const beat=calm?.7:.5+.5*Math.sin(t/speed);
+    soft(x,y,r,rgb,.08+.2*beat);dot(x,y,3,`rgba(${rgb},${.4+.6*beat})`)}
+  for(let k=0;k<28;k++){                                   // little machine status lights
+    const x=k%2?5:453,y=-20+k*31;
+    if(calm||Math.sin(t/(300+k*47)+k)>-.3)dot(x,y,1.8,k%5?'#4dffa0':'#ffb13b')}
+  for(let k=0;k<7;k++){                                    // drifting fog
+    const drift=calm?0:t/(90+k*25);
+    soft((k*97+drift)%660-100,180+k*105+Math.sin(drift/40)*20,120,'150,185,165',.075)}
+}
 const glow=(color,size=14)=>{g.shadowColor=color;g.shadowBlur=size};
 const noGlow=()=>g.shadowBlur=0;
 const ring=(x,y,r,c,w,a=0,b=7)=>{g.strokeStyle=c;g.lineWidth=w;g.beginPath();g.arc(x,y,r,a,b);g.stroke()};
@@ -339,9 +367,10 @@ function draw(t){
   g.translate(0,130);
   g.drawImage(bg,0,-130);
   if(melt>0){g.fillStyle=`rgba(255,40,20,${.12+.08*Math.sin(t/100)})`;g.fillRect(0,-130,460,990)}
+  drawAtmosphere(t);
   drawCore(t);
   for(const w of walls){glow(w.kick?'#ff5a36':'#7fd4e0',w.kick?14:6);
-    line(w.x1,w.y1,w.x2,w.y2,w.kick?'#ff5a36':'#8796a1',w.kick?5:4)}
+    line(w.x1,w.y1,w.x2,w.y2,w.kick?'#ff5a36':'#46534f',w.kick?5:4)}
   if(balls.some(b=>b.gate))line(418,130,448,100,'#7fd4e0',3);
   for(const l of lanes){glow('#c6e24a',l.on?16:0);text(l.c,l.x,4,l.on?'#c6e24a':'#46555f',24)}
   for(const b of bumpers){const on=b.lit>0;glow('#c6e24a',on?30:10);
