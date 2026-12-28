@@ -39,7 +39,7 @@ const thick=f=>f.len>50?[9,5]:[7,4];   // [radius at pivot, radius at tip]
 for(const [edge,tip,low] of [[12,50,560],[418,379,605]]){const top=edge>200?539:499,y=edge>200?560:520;wall(edge,top,tip,y,.3); wall(tip,y,edge,low,.3)}
 flippers.forEach(f=>f.rest=.5);
 flippers[3].rest=flippers[3].a=.5;   // bigger = tip points further down
-const setFlippers=(side,up)=>flippers.forEach(f=>{if(f.side===side)f.up=up});
+const setFlippers=(side,up)=>flippers.forEach(f=>{if(f.side===side)f.up=up&&!tilted});   // dead while tilted
 
 bumpers.push({x:370,y:150,r:16,lit:0});
 
@@ -115,7 +115,7 @@ const say=(t,s=2)=>{msg=t;msgT=s};
 // Sparks and screen shake. calm = the player asked their device for less motion
 let sparks=[],shake=0;
 const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
-function add(n){score+=n*mult*(melt>0?2:1);
+function add(n){if(tilted)return;score+=n*mult*(melt>0?2:1);
   if(n>=5000)shake=.6;
   if(ball&&n>=100)for(let k=0;k<12;k++)sparks.push({x:ball.x,y:ball.y,vx:Math.random()*240-120,vy:Math.random()*240-160,life:.4,c:k%2?'#eaff8a':'#ff9a5a'})}
 // say = show a message, add = score points, serve = new ball, start = new game
@@ -124,7 +124,7 @@ function serve(){balls.push(newBall(433,818));charge=0}
 const eject=()=>newBall(LOCK.x,LOCK.y+22,-120-Math.random()*120,120);
 
 // Every target reports here. This moves the current mission forward
-function emit(event){
+function emit(event){if(tilted)return false;
   const m=MISSIONS[mission];
   if(over||m.event!==event)return false;
   count++;
@@ -134,7 +134,7 @@ function emit(event){
     mission=(mission+1)%MISSIONS.length;count=0;
     rods.forEach(r=>r.down=false);clearWords()}
   return true}
-function start(){score=0;left=BALLS;mult=1;melt=0;save=0;over=false;balls=[];auto=0;clearWords();mission=0;count=0;rods.forEach(r=>r.down=false);lanes.forEach(l=>l.on=false);serve();say('Hold to launch')}
+function start(){score=0;left=BALLS;mult=1;melt=0;save=0;over=false;tilted=false;heat=0;balls=[];auto=0;clearWords();mission=0;count=0;rods.forEach(r=>r.down=false);lanes.forEach(l=>l.on=false);serve();say('Hold to launch')}
 const inLane=(b)=>b.x>418&&b.y>740;
 function release(){const b=balls.find(inLane);
   if(charging&&!over&&b){b.vy=-(1000+charge*580);save=SAVE_SECONDS;beep(110,.3,'sawtooth');say('')}charging=false;charge=0}
@@ -152,19 +152,36 @@ pauseBtn.addEventListener('pointerdown',e=>e.stopPropagation());   // don't also
 pauseBtn.addEventListener('click',togglePause);
 addEventListener('keydown',e=>{if((e.code==='KeyP'||e.code==='Escape')&&!e.repeat)togglePause()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&!paused)togglePause()});
-function press(side){
+// BUMP and TILT. Each bump adds 1 "heat", which cools by 1 every 3 seconds
+const TILT_WARN=1.3, TILT_LIMIT=2.2, BUMP_POWER=140;
+let heat=0,tilted=false;
+function bump(){
+  const loose=balls.filter(b=>b.ride===null&&!inLane(b));
+  if(over||paused||tilted||!loose.length)return;
+  for(const b of loose){b.vy-=BUMP_POWER;b.vx+=(Math.random()-.5)*BUMP_POWER*1.4}
+  shake=.25;heat+=1;beep(90,.15,'sawtooth');
+  if(heat>TILT_LIMIT){tilted=true;save=0;auto=0;melt=0;
+    flippers.forEach(f=>f.up=false);say('TILT!',4);beep(55,1,'sawtooth')}
+  else if(heat>TILT_WARN)say('DANGER',1.5)}
+const bumpBtn=document.createElement('button');   // for phones
+bumpBtn.textContent='BUMP';
+bumpBtn.style.cssText='position:fixed;left:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));font:700 18px inherit;color:#ffb13b;background:rgba(10,16,14,.85);border:2px solid #ffb13b;border-radius:30px;padding:12px 18px;touch-action:none';
+document.body.appendChild(bumpBtn);
+bumpBtn.addEventListener('pointerdown',e=>{e.stopPropagation();e.preventDefault();bump()});
+function press(side,touch){
   if(paused)return;
   ac=ac||new (window.AudioContext||window.webkitAudioContext)();
   if(over){start();return}
-  if(side===2||(side===1&&balls.some(inLane))){charging=true;return}
+  if(side===2&&!balls.some(inLane)){bump();return}           // Space bumps once the ball is in play
+  if(side===2||(touch&&side===1&&balls.some(inLane))){charging=true;return}   // phones launch from the right side
   setFlippers(side,true);beep(70,.05)}
-function lift(side){if(side===2||side===1)release();if(side<2)setFlippers(side,false)}
+function lift(side,touch){if(side===2||(touch&&side===1))release();if(side<2)setFlippers(side,false)}
 const keys={KeyZ:0,ArrowLeft:0,ShiftLeft:0,Slash:1,ArrowRight:1,ShiftRight:1,Space:2};
 addEventListener('keydown',e=>{if(e.code in keys){e.preventDefault();if(!e.repeat)press(keys[e.code])}});
 addEventListener('keyup',e=>{if(e.code in keys)lift(keys[e.code])});
 const touches={};
-addEventListener('pointerdown',e=>{const s=e.clientX<innerWidth/2?0:1;touches[e.pointerId]=s;press(s)});
-for(const t of ['pointerup','pointercancel'])addEventListener(t,e=>{if(e.pointerId in touches){lift(touches[e.pointerId]);delete touches[e.pointerId]}});
+addEventListener('pointerdown',e=>{const s=e.clientX<innerWidth/2?0:1;touches[e.pointerId]=s;press(s,true)});
+for(const t of ['pointerup','pointercancel'])addEventListener(t,e=>{if(e.pointerId in touches){lift(touches[e.pointerId],true);delete touches[e.pointerId]}});
 
 // ===== Physics: find the closest point, push the ball out, bounce =====
 function hit(px,py,rad,e,kick=0,svx=0,svy=0){
@@ -240,7 +257,7 @@ function stepBall(dt){
   if(ball.y>880){
     balls.splice(balls.indexOf(ball),1);beep(60,.5,'sawtooth');
     if(balls.length||auto>0)return;                       // multiball: others still alive
-    melt=0;
+    melt=0;tilted=false;heat=0;
     if(save>0){say('Ball saved');serve();save=0}
     else if(--left>0){mult=1;serve();say('Ball lost')}
     else{over=true;best=Math.max(best,score);try{localStorage.setItem('dr-best',best)}catch(e){}
@@ -250,7 +267,7 @@ function stepBall(dt){
 function update(dt){
   // multiball: fire one ball at a time up the launch lane
   if(auto>0&&(autoT-=dt)<=0&&!balls.some(inLane)){serve();const b=balls[balls.length-1];b.vy=-1350;auto--;autoT=1.5;beep(110,.3,'sawtooth')}
-  shake-=dt;
+  shake-=dt;heat=Math.max(0,heat-dt/3);
   for(const q of sparks){q.x+=q.vx*dt;q.y+=q.vy*dt;q.vy+=300*dt;q.life-=dt}
   sparks=sparks.filter(q=>q.life>0);
   for(const c of creatures){c.x+=c.v*dt;if(c.x<c.min||c.x>c.max){c.v*=-1;c.x=Math.max(c.min,Math.min(c.max,c.x))}}
